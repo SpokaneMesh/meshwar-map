@@ -285,6 +285,15 @@
             <div class="account-meta" id="account-meta"></div>
           </div>
         </div>
+        <div class="account-section-title">Contributor Token</div>
+        <div id="account-token-section">
+          <div class="token-url-box loading" id="account-token-display">Loading...</div>
+          <div class="token-actions" style="margin-top:10px;">
+            <button class="btn btn-accent" onclick="copyAccountToken()">Copy Token</button>
+          </div>
+          <div class="token-meta" id="account-token-meta"></div>
+          <div id="account-token-msg"></div>
+        </div>
         <div class="account-section-title">Change Password</div>
         <div class="pw-form">
           <div class="field">
@@ -638,6 +647,33 @@ async function loadMyAccount() {
   document.getElementById('account-avatar').textContent = initials;
   document.getElementById('account-name').textContent = u.username;
   document.getElementById('account-meta').textContent = `${u.role} — member since ${fmtDate(u.created_at)}`;
+
+  // Load contributor token for all roles
+  const tokenEl = document.getElementById('account-token-display');
+  const tokenMeta = document.getElementById('account-token-meta');
+  const tr = await api('GET', '/api/me/token');
+  if (tr && tr.ok && tr.data.key) {
+    accountTokenKey = tr.data.key;
+    tokenEl.className = 'token-url-box';
+    tokenEl.textContent = tr.data.key;
+    tokenMeta.textContent = `Token created: ${fmtDate(tr.data.created_at)}`;
+  } else {
+    tokenEl.className = 'token-url-box';
+    tokenEl.textContent = 'No token assigned — contact an admin to get an invite link.';
+    tokenMeta.textContent = '';
+  }
+}
+
+let accountTokenKey = '';
+
+async function copyAccountToken() {
+  if (!accountTokenKey) return;
+  try {
+    await navigator.clipboard.writeText(accountTokenKey);
+    showMsg('account-token-msg', 'Token copied to clipboard.', true);
+  } catch {
+    showMsg('account-token-msg', 'Copy failed — select and copy manually.', false);
+  }
 }
 
 async function changePassword() {
