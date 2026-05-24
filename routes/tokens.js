@@ -10,7 +10,7 @@ const { requireAuth, generateKey, internalError } = require('../lib/auth');
 router.get('/', async (req, res) => {
   const caller = requireAuth(req, res);
   if (!caller) return;
-  if (caller.role !== 'contributor') return res.json({ token: null });
+
   try {
     const result = await db.query(
       'SELECT key, created_at FROM contributor_tokens WHERE user_id = $1 AND active = TRUE ORDER BY created_at DESC LIMIT 1',
