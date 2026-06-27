@@ -42,7 +42,7 @@ app.get('/api/geofence', async (req, res) => {
 app.get('/invite/:code', (req, res) =>
   res.sendFile(path.join(__dirname, 'invite.html')));
 
-app.use(express.static(path.join(__dirname), { extensions: ['html'] }));
+app.use(express.static(path.join(__dirname), { extensions: ['html'], maxAge: '5m' }));
 
 // ── Migrations ────────────────────────────────────────────────────────────────
 

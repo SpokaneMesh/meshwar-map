@@ -407,7 +407,7 @@ body.modal-open { overflow: hidden; }
 
 /* Mobile-friendly controls */
 .menu-button {
-    position: absolute;
+    position: fixed;
     top: 10px;
     right: 10px;
     background: rgba(30, 30, 30, 0.95);
@@ -426,7 +426,7 @@ body.modal-open { overflow: hidden; }
 }
 
 .tools-button {
-    position: absolute;
+    position: fixed;
     top: 10px;
     right: 60px;
     background: rgba(30, 30, 30, 0.95);

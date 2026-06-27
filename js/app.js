@@ -54,7 +54,6 @@ if (savedTheme === 'light') {
 function toggleTheme() {
     isDarkTheme = !isDarkTheme;
     document.body.classList.toggle('light-theme');
-    updateThemeIcon();
     localStorage.setItem('mapTheme', isDarkTheme ? 'dark' : 'light');
 }
 
@@ -74,15 +73,14 @@ function toggleToolsPanel() {
     document.getElementById('measure-control').classList.toggle('hidden');
 }
 
-function updateThemeIcon() {
-    document.getElementById('theme-icon').textContent = isDarkTheme ? '☀️' : '🌙';
-}
 
 function updateMapTiles() {
     if (tileLayer) map.removeLayer(tileLayer);
     const bm = BASEMAPS[currentBasemap] || BASEMAPS.dark;
     tileLayer = L.tileLayer(bm.url, bm.options);
     tileLayer.addTo(map);
+    const tilePane = map.getPane('tilePane');
+    if (tilePane) tilePane.style.filter = currentBasemap === 'topo' ? 'saturate(0) contrast(1.1)' : '';
 }
 
 // ---------------------
@@ -114,7 +112,6 @@ map.on('popupopen', (e) => {
 map.on('popupclose', () => { popupOpen = false; });
 
 updateMapTiles();
-updateThemeIcon();
 // Restore saved basemap selection in the dropdown
 document.addEventListener('DOMContentLoaded', () => {
     const sel = document.getElementById('basemap-select');
@@ -246,8 +243,8 @@ function getFreshnessStatus(daysOld) {
 
 // Get appropriate precision for current zoom level
 function getPrecisionForZoom(zoom) {
-    if (zoom < 10) return 5;    // ~5km cells at regional zoom
-    if (zoom <= 12) return 6;   // ~1.2km cells at city zoom
+    if (zoom < 9)  return 5;    // ~5km cells at regional zoom
+    if (zoom <= 11) return 6;   // ~1.2km cells at city zoom
     return 7;                   // ~153m cells when zoomed in
 }
 
@@ -968,7 +965,6 @@ async function loadData() {
 
         // 304 Not Modified — data hasn't changed
         if (response.status === 304) {
-            console.log('Data unchanged (304)');
             return;
         }
 
