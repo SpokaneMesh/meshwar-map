@@ -810,20 +810,37 @@ function resetTimelapse() {
 // Shard-aware data loading
 // ---------------------
 
-// Determine which 3-char geohash prefixes are visible in the current viewport
+const GEOHASH_BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz';
+const SUBSHARD_ZOOM  = 13; // zoom >= this requests 4-char sub-prefixes
+
+// Return the visible geohash prefixes for the current viewport and zoom.
+// At high zoom returns 4-char sub-prefixes; at low zoom returns 3-char.
 function getVisiblePrefixes() {
     const bounds = map.getBounds();
+    const zoom   = map.getZoom();
     const visible = [];
 
-    Object.keys(shardIndex).forEach(prefix => {
+    Object.keys(shardIndex).forEach(prefix3 => {
         try {
-            const b = Geohash.bounds(prefix);
-            const prefixBounds = L.latLngBounds([b.sw.lat, b.sw.lon], [b.ne.lat, b.ne.lon]);
-            if (bounds.intersects(prefixBounds)) {
-                visible.push(prefix);
+            const b3 = Geohash.bounds(prefix3);
+            const bounds3 = L.latLngBounds([b3.sw.lat, b3.sw.lon], [b3.ne.lat, b3.ne.lon]);
+            if (!bounds.intersects(bounds3)) return;
+        } catch(e) { /* include this shard */ }
+
+        if (zoom >= SUBSHARD_ZOOM) {
+            // Enumerate all 32 4-char sub-prefixes and keep the visible ones
+            for (const ch of GEOHASH_BASE32) {
+                const prefix4 = prefix3 + ch;
+                try {
+                    const b4 = Geohash.bounds(prefix4);
+                    const bounds4 = L.latLngBounds([b4.sw.lat, b4.sw.lon], [b4.ne.lat, b4.ne.lon]);
+                    if (bounds.intersects(bounds4)) visible.push(prefix4);
+                } catch(e) {
+                    visible.push(prefix4);
+                }
             }
-        } catch(e) {
-            visible.push(prefix); // Include if bounds check fails
+        } else {
+            visible.push(prefix3);
         }
     });
 
@@ -857,10 +874,12 @@ async function loadShardData(prefixList, full = false) {
             }
         });
 
-        // Mark these prefixes as fetched at current version
+        // Mark these prefixes as fetched. For 4-char sub-prefixes use the
+        // parent 3-char shard version so staleness detection still works.
         prefixList.forEach(p => {
-            if (shardIndex[p]) {
-                cachedShardVersions[p] = shardIndex[p].version;
+            const parentKey = p.length === 4 ? p.slice(0, 3) : p;
+            if (shardIndex[parentKey]) {
+                cachedShardVersions[p] = shardIndex[parentKey].version;
             }
         });
     } catch(e) {
@@ -874,7 +893,8 @@ async function loadVisibleShards() {
     const needsFull = showRepeaters || hiddenRepeaters.size > 0;
     const visible = getVisiblePrefixes();
     const toFetch = visible.filter(p => {
-        const remote = shardIndex[p];
+        const parentKey = p.length === 4 ? p.slice(0, 3) : p;
+        const remote = shardIndex[parentKey];
         const cached = cachedShardVersions[p];
         return remote && (cached === undefined || cached !== remote.version);
     });

@@ -63,20 +63,24 @@ router.get('/', async (req, res) => {
 
       if (toFetch.length > 0) {
         const ph = toFetch.map((_, i) => `$${i + 1}`).join(',');
+        const prefixLen = toFetch[0].length; // 3 or 4
         const selectCols = slim
           ? 'geohash, received, lost, samples, first_seen, last_update, app_version'
           : 'geohash, received, lost, samples, repeaters, first_seen, last_update, app_version';
+        const whereClause = prefixLen === 4
+          ? `LEFT(geohash, 4) IN (${ph})`
+          : `shard_prefix IN (${ph})`;
         const rows = await db.query(
           `SELECT ${selectCols}
            FROM coverage_cells
-           WHERE shard_prefix IN (${ph})
+           WHERE ${whereClause}
              AND last_update > NOW() - INTERVAL '${EXPIRY_DAYS} days'`,
           toFetch
         );
 
         const byPrefix = {};
         for (const row of rows.rows) {
-          const p = shardPrefix(row.geohash);
+          const p = row.geohash.slice(0, prefixLen);
           if (!byPrefix[p]) byPrefix[p] = {};
           byPrefix[p][row.geohash] = {
             received:   parseFloat(row.received),
