@@ -61,8 +61,10 @@ const map = L.map('map', {
     preferCanvas: true,
     worldCopyJump: false,
     maxBounds: [[-90, -180], [90, 180]],
-    maxBoundsViscosity: 1.0
+    maxBoundsViscosity: 1.0,
+    zoomControl: false,
 });
+L.control.zoom({ position: 'topright' }).addTo(map);
 
 // Popup scroll handling
 map.on('popupopen', (e) => {
