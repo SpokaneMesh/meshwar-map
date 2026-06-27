@@ -151,6 +151,7 @@ loadDisplayGeofence();
 // ---------------------
 // Layer groups
 // ---------------------
+const canvasRenderer = L.canvas({ padding: 0.5 });
 const coverageLayer = L.layerGroup().addTo(map);
 const repeaterLayer = L.layerGroup().addTo(map);
 const linkLayer    = L.layerGroup().addTo(map);
@@ -270,10 +271,10 @@ function renderVisibleCoverage() {
     const zoom = map.getZoom();
     const autoPrecision = getPrecisionForZoom(zoom);
 
-    // Use manual resolution selector if user changed it, otherwise auto
+    // Auto-precision based on zoom; manual selector can only make it coarser, not finer
     const selector = document.getElementById('resolution-selector');
     const manualPrecision = parseInt(selector.value);
-    const targetPrecision = manualPrecision;
+    const targetPrecision = Math.min(autoPrecision, manualPrecision);
 
     // Re-aggregate at target precision if different from storage precision (7)
     const aggregated = aggregateAtPrecision(cachedCoverage, targetPrecision);
@@ -338,6 +339,7 @@ function renderVisibleCoverage() {
         const color = getCoverageColor(cell.received, cell.lost);
 
         const rectangle = L.rectangle(bounds, {
+            renderer: canvasRenderer,
             color: color,
             fillColor: color,
             weight: 2,
