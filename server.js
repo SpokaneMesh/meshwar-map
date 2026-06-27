@@ -2,6 +2,7 @@
 
 require('dotenv').config();
 const express = require('express');
+const compression = require('compression');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
@@ -11,6 +12,7 @@ const redis = require('./lib/redis');
 
 const app = express();
 app.set('trust proxy', 1);
+app.use(compression());
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 

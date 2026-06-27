@@ -9,7 +9,7 @@ const { shardPrefix, decayFactor, computeSampleId, aggregateSamples } = require(
 const { createRateLimiter } = require('../lib/rateLimit');
 
 const EXPIRY_DAYS = 90;
-const CACHE_TTL = 10;
+const CACHE_TTL = 120;
 const DEDUP_TTL = 60 * 60 * 24 * 90;
 
 const validateRateLimit = createRateLimiter(redis, { max: 10, window: 60, keyPrefix: 'validate_rl' });
@@ -22,7 +22,11 @@ async function getGlobalVersion() {
 }
 
 async function invalidateCaches(prefixes) {
-  const keys = ['index', 'global_version', ...prefixes.map(p => `shard:${p}`)];
+  const keys = [
+    'index', 'global_version',
+    ...prefixes.map(p => `shard:${p}`),
+    ...prefixes.map(p => `shard:slim:${p}`),
+  ];
   await redis.del(...keys);
 }
 
@@ -35,20 +39,23 @@ router.get('/', async (req, res) => {
     const commonHeaders = {
       'Content-Type': 'application/json',
       ETag: etag,
-      'Cache-Control': 'public, max-age=10',
+      'Cache-Control': 'public, max-age=120',
     };
 
     if (req.headers['if-none-match'] === etag) {
-      return res.status(304).set({ ETag: etag, 'Cache-Control': 'public, max-age=10' }).end();
+      return res.status(304).set({ ETag: etag, 'Cache-Control': 'public, max-age=120' }).end();
     }
 
     const prefixParam = req.query.prefixes;
     if (prefixParam) {
+      const slim = req.query.slim === '1';
+      const cacheKeyPrefix = slim ? 'shard:slim:' : 'shard:';
+
       const prefixList = prefixParam.split(',').filter(Boolean);
       const coverage = {};
       const toFetch = [];
 
-      const cached = await Promise.all(prefixList.map(p => redis.get(`shard:${p}`)));
+      const cached = await Promise.all(prefixList.map(p => redis.get(`${cacheKeyPrefix}${p}`)));
       prefixList.forEach((p, i) => {
         if (cached[i]) Object.assign(coverage, JSON.parse(cached[i]));
         else toFetch.push(p);
@@ -56,9 +63,11 @@ router.get('/', async (req, res) => {
 
       if (toFetch.length > 0) {
         const ph = toFetch.map((_, i) => `$${i + 1}`).join(',');
+        const selectCols = slim
+          ? 'geohash, received, lost, samples, first_seen, last_update, app_version'
+          : 'geohash, received, lost, samples, repeaters, first_seen, last_update, app_version';
         const rows = await db.query(
-          `SELECT geohash, received, lost, samples, repeaters,
-                  first_seen, last_update, app_version
+          `SELECT ${selectCols}
            FROM coverage_cells
            WHERE shard_prefix IN (${ph})
              AND last_update > NOW() - INTERVAL '${EXPIRY_DAYS} days'`,
@@ -73,7 +82,7 @@ router.get('/', async (req, res) => {
             received:   parseFloat(row.received),
             lost:       parseFloat(row.lost),
             samples:    row.samples,
-            repeaters:  row.repeaters,
+            ...(slim ? {} : { repeaters: row.repeaters }),
             firstSeen:  row.first_seen,
             lastUpdate: row.last_update?.toISOString(),
             appVersion: row.app_version,
@@ -83,7 +92,7 @@ router.get('/', async (req, res) => {
 
         await Promise.all(
           Object.entries(byPrefix).map(([p, data]) =>
-            redis.setex(`shard:${p}`, CACHE_TTL, JSON.stringify(data))
+            redis.setex(`${cacheKeyPrefix}${p}`, CACHE_TTL, JSON.stringify(data))
           )
         );
       }

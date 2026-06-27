@@ -488,10 +488,15 @@ function toggleRepeaterLayer() {
     showRepeaters = document.getElementById('toggle-repeaters').checked;
     if (showRepeaters) {
         map.addLayer(repeaterLayer);
-        if (cachedCoverage) {
-            const aggregated = aggregateAtPrecision(cachedCoverage, parseInt(document.getElementById('resolution-selector').value));
-            updateRepeaterMarkers(aggregated);
-        }
+        // Force a full (non-slim) refetch so repeater data is present.
+        // Clear cached versions to trigger loadVisibleShards to re-request.
+        cachedShardVersions = {};
+        loadVisibleShards().then(() => {
+            if (cachedCoverage) {
+                const aggregated = aggregateAtPrecision(cachedCoverage, parseInt(document.getElementById('resolution-selector').value));
+                updateRepeaterMarkers(aggregated);
+            }
+        });
     } else {
         map.removeLayer(repeaterLayer);
     }
@@ -783,13 +788,15 @@ function getVisiblePrefixes() {
     return visible;
 }
 
-// Fetch specific shard prefixes from the API
-async function loadShardData(prefixList) {
+// Fetch specific shard prefixes from the API.
+// Pass full=true when repeater data is needed (overlay or filter active).
+async function loadShardData(prefixList, full = false) {
     if (prefixList.length === 0) return;
     if (!cachedCoverage) cachedCoverage = {};
 
+    const slim = full ? '' : '&slim=1';
     try {
-        const resp = await fetch(`/api/samples?prefixes=${prefixList.join(',')}`);
+        const resp = await fetch(`/api/samples?prefixes=${prefixList.join(',')}${slim}`);
         if (!resp.ok) {
             console.error('Failed to load shards:', resp.status);
             return;
@@ -798,9 +805,14 @@ async function loadShardData(prefixList) {
         const data = await resp.json();
         if (!data.coverage) return;
 
-        // Merge into cached coverage
+        // Merge into cached coverage; preserve existing repeater data when
+        // the new response is slim (avoids losing repeaters on refresh).
         Object.entries(data.coverage).forEach(([hash, cell]) => {
-            cachedCoverage[hash] = cell;
+            if (!full && cachedCoverage[hash]?.repeaters) {
+                cachedCoverage[hash] = { ...cell, repeaters: cachedCoverage[hash].repeaters };
+            } else {
+                cachedCoverage[hash] = cell;
+            }
         });
 
         // Mark these prefixes as fetched at current version
@@ -814,8 +826,10 @@ async function loadShardData(prefixList) {
     }
 }
 
-// Load visible shards that are new or have changed
+// Load visible shards that are new or have changed.
+// Passes full=true when repeater overlay or filter is active.
 async function loadVisibleShards() {
+    const needsFull = showRepeaters || hiddenRepeaters.size > 0;
     const visible = getVisiblePrefixes();
     const toFetch = visible.filter(p => {
         const remote = shardIndex[p];
@@ -825,7 +839,7 @@ async function loadVisibleShards() {
 
     if (toFetch.length === 0) return false;
 
-    await loadShardData(toFetch);
+    await loadShardData(toFetch, needsFull);
     return true;
 }
 
