@@ -708,6 +708,11 @@ body.light-theme .timelapse-btn:hover {
     top: 60px;
 }
 
+/* Greyscale filter for topo basemap — strips color so coverage overlays pop */
+.greyscale-tiles {
+    filter: saturate(0) contrast(1.1);
+}
+
 /* Mobile responsive */
 @media (max-width: 768px) {
     .info-panel {

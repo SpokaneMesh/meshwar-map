@@ -7,6 +7,44 @@
 let isDarkTheme = true;
 let tileLayer = null;
 
+const BASEMAPS = {
+    dark: {
+        url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
+        options: {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            subdomains: 'abcd',
+            maxZoom: 19,
+        },
+    },
+    topo: {
+        url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+        options: {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://opentopomap.org">OpenTopoMap</a>',
+            subdomains: 'abc',
+            maxZoom: 17,
+            className: 'greyscale-tiles',
+        },
+    },
+    light: {
+        url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        options: {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+            maxZoom: 19,
+        },
+    },
+};
+
+let currentBasemap = localStorage.getItem('basemap') || 'dark';
+
+function setBasemap(name) {
+    if (!BASEMAPS[name]) return;
+    currentBasemap = name;
+    localStorage.setItem('basemap', name);
+    updateMapTiles();
+    const sel = document.getElementById('basemap-select');
+    if (sel) sel.value = name;
+}
+
 const savedTheme = localStorage.getItem('mapTheme') || 'dark';
 if (savedTheme === 'light') {
     isDarkTheme = false;
@@ -17,7 +55,6 @@ function toggleTheme() {
     isDarkTheme = !isDarkTheme;
     document.body.classList.toggle('light-theme');
     updateThemeIcon();
-    updateMapTiles();
     localStorage.setItem('mapTheme', isDarkTheme ? 'dark' : 'light');
 }
 
@@ -35,20 +72,8 @@ function updateThemeIcon() {
 
 function updateMapTiles() {
     if (tileLayer) map.removeLayer(tileLayer);
-
-    if (isDarkTheme) {
-        tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-            subdomains: 'abcd',
-            maxZoom: 19
-        });
-    } else {
-        tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-            maxZoom: 19
-        });
-    }
-
+    const bm = BASEMAPS[currentBasemap] || BASEMAPS.dark;
+    tileLayer = L.tileLayer(bm.url, bm.options);
     tileLayer.addTo(map);
 }
 
@@ -82,6 +107,11 @@ map.on('popupclose', () => { popupOpen = false; });
 
 updateMapTiles();
 updateThemeIcon();
+// Restore saved basemap selection in the dropdown
+document.addEventListener('DOMContentLoaded', () => {
+    const sel = document.getElementById('basemap-select');
+    if (sel) sel.value = currentBasemap;
+});
 
 // ── Geofence display filter ──────────────────────────────
 let displayGeofence = null; // polygon: [{lat,lng},...] or null
