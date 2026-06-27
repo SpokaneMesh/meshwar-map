@@ -87,7 +87,9 @@ router.get('/', async (req, res) => {
             lastUpdate: row.last_update?.toISOString(),
             appVersion: row.app_version,
           };
-          Object.assign(coverage, byPrefix[p]);
+        }
+        for (const data of Object.values(byPrefix)) {
+          Object.assign(coverage, data);
         }
 
         await Promise.all(
