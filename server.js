@@ -19,6 +19,7 @@ app.use(express.json({ limit: '10mb' }));
 // ── Routes ────────────────────────────────────────────────────────────────────
 
 app.use('/api/samples',       require('./routes/samples'));
+app.use('/api/meshmapper',    require('./routes/meshmapper'));
 app.use('/api/auth',          require('./routes/auth'));
 app.use('/api/me/token',      require('./routes/tokens'));
 app.use('/api/me',            require('./routes/me'));
