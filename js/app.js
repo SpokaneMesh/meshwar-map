@@ -34,7 +34,7 @@ const BASEMAPS = {
     },
 };
 
-let currentBasemap = localStorage.getItem('basemap') || 'dark';
+let currentBasemap = localStorage.getItem('basemap') || 'topo';
 
 function setBasemap(name) {
     if (!BASEMAPS[name]) return;
