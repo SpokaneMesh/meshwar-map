@@ -6,7 +6,7 @@ const ngeohash = require('ngeohash');
 const db = require('../lib/db');
 const redis = require('../lib/redis');
 const { internalError } = require('../lib/auth');
-const { shardPrefix, decayFactor } = require('../lib/aggregation');
+const { shardPrefix, decayFactor, isWithinArea } = require('../lib/aggregation');
 const { createRateLimiter } = require('../lib/rateLimit');
 
 const rateLimiter = createRateLimiter(redis, { max: 60, window: 60, keyPrefix: 'mm_rl' });
@@ -27,7 +27,7 @@ function translatePings(pings) {
 
   for (const ping of pings) {
     if (ping.type !== 'TX' && ping.type !== 'RX') continue;
-    if (!ping.lat || !ping.lon) continue;
+    if (!ping.lat || !ping.lon || !isWithinArea(ping.lat, ping.lon)) continue;
 
     const hash = ngeohash.encode(ping.lat, ping.lon, 7);
     const ts = ping.timestamp ? new Date(ping.timestamp * 1000).toISOString() : now;
