@@ -62,6 +62,14 @@ function toggleInfoPanel() {
     document.getElementById('info-panel').classList.toggle('hidden');
 }
 
+document.addEventListener('click', function (e) {
+    const panel = document.getElementById('info-panel');
+    if (panel.classList.contains('hidden')) return;
+    if (!panel.contains(e.target) && !e.target.closest('.menu-button')) {
+        panel.classList.add('hidden');
+    }
+});
+
 function toggleToolsPanel() {
     document.getElementById('measure-control').classList.toggle('hidden');
 }
