@@ -261,6 +261,91 @@ router.delete('/geofence', async (req, res) => {
   }
 });
 
+// ── GET /api/admin/recommended-version ────────────────────────────────────────
+
+// The nag, as opposed to min-version's gate. Separate keys because the two
+// carry very different costs: blocking the app also stops the client
+// collecting, so it is reserved for data-corrupting or security problems.
+router.get('/recommended-version', async (req, res) => {
+  if (!requireAuth(req, res, ['admin', 'viewer'])) return;
+  try {
+    const result = await db.query(
+      `SELECT value FROM server_config WHERE key = 'recommended_app_version'`);
+    const v = result.rows[0]?.value ?? null;
+    res.json({
+      recommended_version: v?.version ?? null,
+      update_url: v?.url ?? null,
+      update_notes: v?.notes ?? null,
+    });
+  } catch (err) {
+    internalError(res, err, 'GET /api/admin/recommended-version');
+  }
+});
+
+// ── PUT /api/admin/recommended-version ────────────────────────────────────────
+
+// Body: {version: "1.0.35", url?: "https://...", notes?: "..."}.
+// Send version:null to clear the nag.
+router.put('/recommended-version', async (req, res) => {
+  if (!requireAuth(req, res, ['admin'])) return;
+  const { version, url, notes } = req.body || {};
+
+  if (version === null || version === undefined || version === '') {
+    try {
+      await db.query(`DELETE FROM server_config WHERE key = 'recommended_app_version'`);
+      return res.json({ success: true, recommended_version: null });
+    } catch (err) {
+      return internalError(res, err, 'PUT /api/admin/recommended-version');
+    }
+  }
+
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+    return res.status(400).json({ error: 'version must be "X.Y.Z" format or null' });
+  }
+
+  // The app opens this URL in an external browser, so restrict the scheme here
+  // rather than trusting whatever was typed. https only: a stray intent://,
+  // file:// or javascript: value would be handed straight to the launcher on
+  // every contributor's phone. The client re-checks this too.
+  if (url !== undefined && url !== null && url !== '') {
+    if (typeof url !== 'string') {
+      return res.status(400).json({ error: 'url must be a string' });
+    }
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return res.status(400).json({ error: 'url must be a valid URL' });
+    }
+    if (parsed.protocol !== 'https:') {
+      return res.status(400).json({ error: 'url must use https' });
+    }
+  }
+
+  if (notes !== undefined && notes !== null && typeof notes !== 'string') {
+    return res.status(400).json({ error: 'notes must be a string' });
+  }
+  if (typeof notes === 'string' && notes.length > 500) {
+    return res.status(400).json({ error: 'notes must be 500 characters or fewer' });
+  }
+
+  try {
+    const value = {
+      version,
+      url: url || null,
+      notes: notes || null,
+    };
+    await db.query(
+      `INSERT INTO server_config (key, value) VALUES ('recommended_app_version', $1)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+      [JSON.stringify(value)]
+    );
+    res.json({ success: true, ...value, recommended_version: version });
+  } catch (err) {
+    internalError(res, err, 'PUT /api/admin/recommended-version');
+  }
+});
+
 // ── GET /api/admin/app-config ─────────────────────────────────────────────────
 
 // Returns both the effective config (what clients actually receive) and the

@@ -160,17 +160,27 @@ router.get('/:key/validate', validateRateLimit, async (req, res) => {
       return res.status(401).json({ valid: false, error: 'Invalid or disabled token' });
     }
 
-    const [cfgResult, msgResult] = await Promise.all([
+    const [cfgResult, recResult, msgResult] = await Promise.all([
       db.query(`SELECT value FROM server_config WHERE key = 'min_app_version'`),
+      db.query(`SELECT value FROM server_config WHERE key = 'recommended_app_version'`),
       db.query(`SELECT id, title, body FROM admin_messages WHERE active = TRUE ORDER BY created_at ASC`),
     ]);
 
     const minVersion = cfgResult.rows[0]?.value?.version ?? null;
     const messages = msgResult.rows.map(m => ({ id: m.id, title: m.title ?? null, body: m.body }));
 
+    // The recommended version is a NAG, not a gate — min_app_version is the
+    // gate. Kept separate on purpose: blocking the app stops collection too,
+    // so it should be reserved for data-corrupting or security problems, while
+    // "you should update" covers everything else.
+    const rec = recResult.rows[0]?.value ?? null;
+
     res.json({
       valid: true,
       min_version: minVersion,
+      recommended_version: rec?.version ?? null,
+      update_url: rec?.url ?? null,
+      update_notes: rec?.notes ?? null,
       messages,
     });
   } catch (err) {
