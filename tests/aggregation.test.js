@@ -192,3 +192,61 @@ describe('aggregateSamples — general', () => {
     expect(cell.repeaters['NODE01'].rssi).toBe(-80);
   });
 });
+
+describe('multi-repeater samples (repeaters[])', () => {
+  const base = {
+    latitude: 47.6588, longitude: -117.4260,
+    timestamp: '2026-08-11T12:00:00.000Z',
+    pingSuccess: true, nodeId: 'AAAA', rssi: -70, snr: 9,
+  };
+
+  test('extra repeaters are recorded on the cell', () => {
+    const out = aggregateSamples([{ ...base, repeaters: [
+      { nodeId: 'AAAA', name: 'Alpha', rssi: -70, snr: 9 },
+      { nodeId: 'BBBB', name: 'Bravo', rssi: -88, snr: 2 },
+      { nodeId: 'CCCC', name: 'Charlie', rssi: -95, snr: -4 },
+    ]}]);
+    const cell = Object.values(out)[0];
+    expect(Object.keys(cell.repeaters).sort()).toEqual(['AAAA', 'BBBB', 'CCCC']);
+    expect(cell.repeaters.BBBB.name).toBe('Bravo');
+    expect(cell.repeaters.CCCC.snr).toBe(-4);
+  });
+
+  test('does NOT inflate received/lost/samples — one ping is one observation', () => {
+    const many = aggregateSamples([{ ...base, repeaters: [
+      { nodeId: 'AAAA' }, { nodeId: 'BBBB' }, { nodeId: 'CCCC' }, { nodeId: 'DDDD' },
+    ]}]);
+    const one = aggregateSamples([{ ...base }]);
+    const a = Object.values(many)[0], b = Object.values(one)[0];
+    expect(a.received).toBe(b.received);   // 1, not 4
+    expect(a.samples).toBe(b.samples);
+    expect(a.lost).toBe(b.lost);
+  });
+
+  test('success rate is unchanged by repeater density', () => {
+    const dense = aggregateSamples([
+      { ...base, repeaters: [{ nodeId: 'AAAA' }, { nodeId: 'BBBB' }, { nodeId: 'CCCC' }] },
+      { ...base, timestamp: '2026-08-11T12:01:00.000Z', pingSuccess: false, nodeId: 'Unknown' },
+    ]);
+    const c = Object.values(dense)[0];
+    expect(c.received / (c.received + c.lost)).toBe(0.5);   // not 3/4
+  });
+
+  test('ignored on failed pings, and malformed entries are skipped', () => {
+    const out = aggregateSamples([
+      { ...base, pingSuccess: false, nodeId: 'Unknown',
+        repeaters: [{ nodeId: 'ZZZZ' }] },
+    ]);
+    expect(Object.values(out)[0].repeaters).toEqual({});
+
+    const out2 = aggregateSamples([{ ...base, repeaters: [
+      { nodeId: 'BBBB' }, null, {}, { nodeId: 'Unknown' }, { name: 'no id' },
+    ]}]);
+    expect(Object.keys(Object.values(out2)[0].repeaters).sort()).toEqual(['AAAA', 'BBBB']);
+  });
+
+  test('older payloads without repeaters[] still work', () => {
+    const out = aggregateSamples([{ ...base }]);
+    expect(Object.keys(Object.values(out)[0].repeaters)).toEqual(['AAAA']);
+  });
+});
