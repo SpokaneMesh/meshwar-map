@@ -5,6 +5,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const db = require('../lib/db');
 const { requireAuth, generateInviteCode, internalError } = require('../lib/auth');
+const appConfig = require('../lib/app_config');
 
 // ── GET /api/admin/contributors ───────────────────────────────────────────────
 
@@ -257,6 +258,60 @@ router.delete('/geofence', async (req, res) => {
     res.json({ success: true });
   } catch (err) {
     internalError(res, err, 'DELETE /api/admin/geofence');
+  }
+});
+
+// ── GET /api/admin/app-config ─────────────────────────────────────────────────
+
+// Returns both the effective config (what clients actually receive) and the
+// stored overrides, because "this is the default" and "somebody set this to the
+// same value as the default" are different facts when tuning.
+router.get('/app-config', async (req, res) => {
+  if (!requireAuth(req, res, ['admin', 'viewer'])) return;
+  try {
+    const result = await db.query(
+      `SELECT value FROM server_config WHERE key = 'app_config'`);
+    const stored = result.rows[0]?.value ?? null;
+    res.json({
+      effective: appConfig.withDefaults(stored),
+      stored,
+      defaults: appConfig.DEFAULTS,
+      ranges: appConfig.RANGES,
+    });
+  } catch (err) {
+    internalError(res, err, 'GET /api/admin/app-config');
+  }
+});
+
+// ── PUT /api/admin/app-config ─────────────────────────────────────────────────
+
+// Body is the overrides object, e.g. {"regionDiscovery": {"minRssi": -105}}.
+// Send null (or {}) to clear all overrides and return clients to defaults.
+router.put('/app-config', async (req, res) => {
+  if (!requireAuth(req, res, ['admin'])) return;
+  const body = req.body;
+
+  if (body === null || (body && typeof body === 'object' && Object.keys(body).length === 0)) {
+    try {
+      await db.query(`DELETE FROM server_config WHERE key = 'app_config'`);
+      return res.json({ success: true, effective: appConfig.withDefaults(null), stored: null });
+    } catch (err) {
+      return internalError(res, err, 'PUT /api/admin/app-config');
+    }
+  }
+
+  const { value, error } = appConfig.validate(body);
+  if (error) return res.status(400).json({ error });
+
+  try {
+    await db.query(
+      `INSERT INTO server_config (key, value) VALUES ('app_config', $1)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+      [JSON.stringify(value)]
+    );
+    res.json({ success: true, effective: appConfig.withDefaults(value), stored: value });
+  } catch (err) {
+    internalError(res, err, 'PUT /api/admin/app-config');
   }
 });
 

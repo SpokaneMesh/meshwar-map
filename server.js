@@ -9,6 +9,7 @@ const fs = require('fs');
 const bcrypt = require('bcryptjs');
 const db = require('./lib/db');
 const redis = require('./lib/redis');
+const appConfig = require('./lib/app_config');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -35,6 +36,24 @@ app.get('/api/geofence', async (req, res) => {
   } catch (err) {
     console.error('GET /api/geofence error:', err);
     res.status(500).json({ error: 'internal error' });
+  }
+});
+
+// Client tunables, fetched by the app at startup so thresholds can be retuned
+// from drive data without shipping a new APK. Always answers with a complete,
+// range-checked object: the app must never have to reason about missing or
+// nonsensical fields, and a stored value that has drifted out of range falls
+// back to the default rather than reaching clients.
+app.get('/api/app-config', async (req, res) => {
+  try {
+    const result = await db.query(
+      "SELECT value FROM server_config WHERE key = 'app_config'");
+    res.json(appConfig.withDefaults(result.rows[0]?.value));
+  } catch (err) {
+    // Serving defaults beats serving a 500: a client that cannot read config
+    // should still collect, just with the shipped thresholds.
+    console.error('GET /api/app-config error:', err);
+    res.json(appConfig.withDefaults(null));
   }
 });
 
