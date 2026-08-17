@@ -43,14 +43,20 @@ All environment variables must be set before running — see Deployment below.
 
 ## Deployment
 
-The app runs on **apollo** at `wardrive.inwmesh.org`, deployed via Docker Compose.
+The app runs on the **Vultr VPS** (`149.28.13.131` / NetBird `100.69.69.100`) at `wardrive.inwmesh.org`, deployed via Docker Compose.
+Deploy path: `/opt/docker/meshwar-map/` (owned by root — requires sudo for git/deploy).
+**Production branch: `perf/load-time`** (not main, not feature/show-token-on-account).
+
+**WARNING:** `docker-compose.yml` in the repo is missing Traefik networking config. It is applied
+directly on the server (not committed). Never reset it from git without re-applying the network/label
+patches — doing so will break routing and Redis/Postgres connectivity. See ops_deploy.md in memory.
 
 ```bash
-# After pushing changes — deploy on apollo (snapshots DB first, then rebuilds)
-ssh apollo "cd ~/docker/meshwar-map && ./deploy.sh"
+# After pushing changes — deploy on vultr (snapshots DB first, then rebuilds)
+ssh roger@100.69.69.100 "sudo bash /opt/docker/meshwar-map/deploy.sh"
 
 # View logs
-ssh apollo "docker compose -f ~/docker/meshwar-map/docker-compose.yml logs -f app"
+ssh roger@100.69.69.100 "docker compose -f /opt/docker/meshwar-map/docker-compose.yml logs -f app"
 
 # Wipe all coverage data
 curl -X DELETE https://wardrive.inwmesh.org/api/samples \
@@ -66,7 +72,7 @@ curl -X DELETE https://wardrive.inwmesh.org/api/samples \
 
 **To restore from a backup:**
 ```bash
-ssh apollo
+ssh roger@100.69.69.100
 gunzip -c ~/docker/meshwar-map/backups/wardrive_YYYYMMDD_HHMMSS.sql.gz \
   | docker compose -f ~/docker/meshwar-map/docker-compose.yml exec -T postgres \
     psql -U wardrive wardrive
