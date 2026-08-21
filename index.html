@@ -75,6 +75,11 @@
                 <label for="toggle-repeaters">Show Repeater Markers</label>
             </div>
             <div class="toggle-item">
+                <input type="checkbox" id="toggle-population" onchange="togglePopulationLayer()">
+                <label for="toggle-population" title="Population with no wardrive samples (WA OFM 2025 estimates). Darker = more people; recent growth counts double.">Show Survey Priority</label>
+            </div>
+            <div id="population-summary" class="toggle-note"></div>
+            <div class="toggle-item">
                 <input type="checkbox" id="toggle-signal-only" onchange="toggleSignalOnly()">
                 <label for="toggle-signal-only">Signal only (hide no-ping cells)</label>
             </div>

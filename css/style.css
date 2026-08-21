@@ -738,3 +738,11 @@ body.light-theme .timelapse-btn:hover {
         min-width: calc(100vw - 40px);
     }
 }
+
+/* Survey-priority overlay summary line under its toggle */
+.toggle-note {
+    font-size: 11px;
+    opacity: 0.75;
+    margin: -4px 0 6px 24px;
+    line-height: 1.3;
+}

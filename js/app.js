@@ -153,6 +153,7 @@ const coverageLayer = L.layerGroup().addTo(map);
 const repeaterLayer = L.layerGroup().addTo(map);
 const linkLayer    = L.layerGroup().addTo(map);
 const heatmapLayer = L.layerGroup(); // Not added by default
+const populationLayer = L.layerGroup(); // Not added by default — survey-priority overlay
 const measureLayer = L.layerGroup().addTo(map);
 
 // ---------------------
@@ -167,6 +168,9 @@ let coveragePrecision = 7;      // User-selected display precision
 let showRepeaters = false;
 let activeLinksHash = null;     // Geohash of the cell whose repeater links are shown
 let showHeatmap = false;
+let showPopulation = false;
+let populationCells = null;     // { geohash7: [pop2025, growth] } — lazy-loaded, static
+let populationMeta = null;      // provenance shown in the legend
 let renderPending = false;      // Debounce flag for viewport rendering
 let popupOpen = false;          // True while a cell popup is visible
 
@@ -392,6 +396,12 @@ function renderVisibleCoverage() {
 
     // Update repeater markers if active
     if (showRepeaters) updateRepeaterMarkers(aggregated);
+
+    // Survey-priority overlay: population MINUS what we have already driven.
+    // Recomputed here so it tracks both zoom (precision) and new uploads.
+    if (showPopulation && populationCells) {
+        renderPopulationOverlay(new Set(Object.keys(aggregated)), targetPrecision, mapBounds);
+    }
 }
 
 // Re-aggregate coverage cells from precision 7 to a target precision
@@ -455,6 +465,140 @@ function aggregateAtPrecision(coverage, targetPrecision) {
 // Heatmap layer
 // ---------------------
 let heatLayer = null;
+
+// ─── Survey-priority overlay ──────────────────────────────────────────────────
+//
+// Shows where people live that we have NEVER driven. Population is static
+// (WA OFM SAEP, annual, keyed to 2020 census blocks); coverage changes every
+// upload — so the gap is computed HERE, live, rather than precomputed. The
+// overlay thins out on its own as the map fills in.
+//
+// Deliberately renders population MINUS coverage, not raw population. Raw
+// population would keep downtown glowing brightest long after it is fully
+// surveyed, which makes the layer useless for deciding where to drive.
+
+async function loadPopulationData() {
+    if (populationCells) return true;
+    try {
+        const r = await fetch('/data/population-geohash7.json');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const d = await r.json();
+        populationCells = d.cells;
+        populationMeta = { source: d.source, vintage: d.vintage, county: d.county };
+        return true;
+    } catch (e) {
+        console.error('Population overlay unavailable:', e);
+        return false;
+    }
+}
+
+// Sum population/growth up to the map's current display precision.
+function aggregatePopulation(precision) {
+    if (precision >= 7) return populationCells;
+    const out = {};
+    for (const [hash, v] of Object.entries(populationCells)) {
+        const k = hash.substring(0, precision);
+        if (!out[k]) out[k] = [0, 0];
+        out[k][0] += v[0];
+        out[k][1] += v[1];
+    }
+    return out;
+}
+
+// Unsurveyed population → colour, using QUANTILES of what is actually on screen
+// rather than fixed thresholds.
+//
+// Fixed thresholds do not survive zoom. A geohash-7 cell holds ~47 people
+// (median) while a geohash-5 cell holds thousands, and scaling by area fails too
+// because population does not scale with area in a mostly-rural county — a
+// 32x-per-level scale rendered 90% of the zoomed-out map in one flat band.
+// Ranking against the visible distribution self-adjusts to any zoom, any region,
+// and keeps adapting as coverage fills in.
+const POP_COLORS = ['#fdcc8a', '#fc8d59', '#e34a33', '#b30000', '#7f0000'];
+
+function populationBreaks(scores) {
+    if (scores.length < 5) return null;
+    const s = scores.slice().sort((a, b) => a - b);
+    const at = q => s[Math.min(s.length - 1, Math.floor(s.length * q))];
+    return [at(0.50), at(0.75), at(0.90), at(0.97)];
+}
+
+function colorForScore(score, breaks) {
+    if (!breaks) return POP_COLORS[0];
+    for (let i = breaks.length - 1; i >= 0; i--) {
+        if (score >= breaks[i]) return POP_COLORS[i + 1];
+    }
+    return POP_COLORS[0];
+}
+
+function renderPopulationOverlay(coveredHashes, precision, mapBounds) {
+    populationLayer.clearLayers();
+    if (!showPopulation || !populationCells) return;
+
+    const agg = aggregatePopulation(precision);
+
+    // Pass 1: collect what is eligible and in view, with its priority score.
+    // Growth counts double — a neighbourhood that did not exist at the last
+    // census is the likeliest to be missing from the mesh entirely.
+    const candidates = [];
+    for (const [hash, v] of Object.entries(agg)) {
+        if (coveredHashes.has(hash)) continue;   // already driven — not a target
+        const [pop, growth] = v;
+        if (pop < 10) continue;                  // genuinely empty
+        const bounds = geohashToBounds(hash);
+        if (!mapBounds.intersects(L.latLngBounds(bounds))) continue;
+        candidates.push({ hash, pop, growth, bounds, score: pop + Math.max(0, growth) * 2 });
+    }
+
+    // Pass 2: rank against the visible distribution, then draw.
+    const breaks = populationBreaks(candidates.map(c => c.score));
+    let unsurveyedPop = 0;
+    for (const c of candidates) {
+        const color = colorForScore(c.score, breaks);
+        const rect = L.rectangle(c.bounds, {
+            renderer: canvasRenderer,
+            color: color, fillColor: color,
+            weight: 1, opacity: 0.55, fillOpacity: 0.35
+        });
+        const grew = c.growth > 0
+            ? `<br><strong>+${Math.round(c.growth).toLocaleString()}</strong> since 2020`
+            : '';
+        rect.bindTooltip(
+            `<strong>${Math.round(c.pop).toLocaleString()}</strong> residents`
+            + `${grew}<br><em>no wardrive samples here</em>`,
+            { sticky: true }
+        );
+        populationLayer.addLayer(rect);
+        unsurveyedPop += c.pop;
+    }
+
+    const el = document.getElementById('population-summary');
+    if (el) {
+        el.textContent = candidates.length
+            ? `${Math.round(unsurveyedPop).toLocaleString()} residents in ${candidates.length.toLocaleString()} unsurveyed cells`
+            : 'No unsurveyed population in view';
+    }
+}
+
+async function togglePopulationLayer() {
+    showPopulation = document.getElementById('toggle-population').checked;
+    const el = document.getElementById('population-summary');
+    if (showPopulation) {
+        if (el) el.textContent = 'Loading population data…';
+        const ok = await loadPopulationData();
+        if (!ok) {
+            if (el) el.textContent = 'Population data unavailable';
+            document.getElementById('toggle-population').checked = false;
+            showPopulation = false;
+            return;
+        }
+        populationLayer.addTo(map);
+    } else {
+        map.removeLayer(populationLayer);
+        if (el) el.textContent = '';
+    }
+    scheduleRender();
+}
 
 function toggleHeatmapLayer() {
     showHeatmap = document.getElementById('toggle-heatmap').checked;
