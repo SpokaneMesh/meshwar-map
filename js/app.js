@@ -572,12 +572,13 @@ function renderPopulationOverlay(coveredHashes, precision, mapBounds) {
         const grew = c.growth > 0
             ? `<br><strong>+${Math.round(c.growth).toLocaleString()}</strong> since 2020`
             : '';
-        // Idaho has no annual state estimate programme, so those cells are 2020
-        // decennial and carry no growth figure. Say so rather than let them read
-        // as small — Kootenai grew 23.7% over the previous decade, so 2020
-        // numbers there are very likely understated.
+        // Idaho has no annual block-level state programme, so its growth is
+        // DERIVED here: ACS block-group ratios applied to 2020 block counts.
+        // Say so — it is spatially coarser and less certain than Washington's
+        // published block-level estimates, and a reader comparing the two sides
+        // of the state line deserves to know which is which.
         const stale = c.vintage < 2025
-            ? `<br><em>${c.vintage} census — no newer estimate for Idaho, likely understated</em>`
+            ? `<br><em>~${c.vintage} estimate (Idaho: ACS-derived, coarser)</em>`
             : '';
         rect.bindTooltip(
             `<strong>${Math.round(c.pop).toLocaleString()}</strong> residents`
