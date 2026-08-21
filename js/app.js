@@ -498,9 +498,11 @@ function aggregatePopulation(precision) {
     const out = {};
     for (const [hash, v] of Object.entries(populationCells)) {
         const k = hash.substring(0, precision);
-        if (!out[k]) out[k] = [0, 0];
+        if (!out[k]) out[k] = [0, 0, 9999];
         out[k][0] += v[0];
         out[k][1] += v[1];
+        // Oldest vintage wins: a merged cell is only as current as its stalest input.
+        out[k][2] = Math.min(out[k][2], v[2] || 2025);
     }
     return out;
 }
@@ -549,11 +551,12 @@ function renderPopulationOverlay(coveredHashes, precision, mapBounds) {
     const candidates = [];
     for (const [hash, v] of Object.entries(agg)) {
         if (coveredHashes.has(hash)) continue;   // already driven — not a target
-        const [pop, growth] = v;
+        const [pop, growth, vintage] = v;
         if (pop < 10) continue;                  // genuinely empty
         const bounds = geohashToBounds(hash);
         if (!mapBounds.intersects(L.latLngBounds(bounds))) continue;
-        candidates.push({ hash, pop, growth, bounds, score: pop + Math.max(0, growth) * 2 });
+        candidates.push({ hash, pop, growth, bounds, vintage: vintage || 2025,
+                          score: pop + Math.max(0, growth) * 2 });
     }
 
     // Pass 2: rank against the visible distribution, then draw.
@@ -569,9 +572,16 @@ function renderPopulationOverlay(coveredHashes, precision, mapBounds) {
         const grew = c.growth > 0
             ? `<br><strong>+${Math.round(c.growth).toLocaleString()}</strong> since 2020`
             : '';
+        // Idaho has no annual state estimate programme, so those cells are 2020
+        // decennial and carry no growth figure. Say so rather than let them read
+        // as small — Kootenai grew 23.7% over the previous decade, so 2020
+        // numbers there are very likely understated.
+        const stale = c.vintage < 2025
+            ? `<br><em>${c.vintage} census — no newer estimate for Idaho, likely understated</em>`
+            : '';
         rect.bindTooltip(
             `<strong>${Math.round(c.pop).toLocaleString()}</strong> residents`
-            + `${grew}<br><em>no wardrive samples here</em>`,
+            + `${grew}${stale}<br><em>no wardrive samples here</em>`,
             { sticky: true }
         );
         populationLayer.addLayer(rect);
