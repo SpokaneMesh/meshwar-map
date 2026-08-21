@@ -514,7 +514,13 @@ function aggregatePopulation(precision) {
 // 32x-per-level scale rendered 90% of the zoomed-out map in one flat band.
 // Ranking against the visible distribution self-adjusts to any zoom, any region,
 // and keeps adapting as coverage fills in.
-const POP_COLORS = ['#fdcc8a', '#fc8d59', '#e34a33', '#b30000', '#7f0000'];
+// Blues, deliberately. The coverage grid owns the warm ramp (#ff0000 through
+// #00ff00) and the heatmap reuses it, so a warm palette here read as "bad
+// coverage" rather than "not yet surveyed" — two very different meanings. Cool
+// tones keep the layers separable when both are on. Skips ColorBrewer's palest
+// Blues step, which disappears against the greyscale topo basemap and against
+// the #cccccc used for no-data cells.
+const POP_COLORS = ['#c6dbef', '#9ecae1', '#6baed6', '#3182bd', '#08519c'];
 
 function populationBreaks(scores) {
     if (scores.length < 5) return null;
