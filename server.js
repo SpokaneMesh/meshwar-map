@@ -62,6 +62,14 @@ app.get('/api/app-config', async (req, res) => {
 app.get('/invite/:code', (req, res) =>
   res.sendFile(path.join(__dirname, 'invite.html')));
 
+// Map settings the browser needs, from the environment (not in git). CARTO_API_KEY: Carto
+// basemaps need a key since 2026 (without it the tiles say "API KEY REQUIRED"). The key is
+// visible to every visitor in the tile URLs anyway; this only keeps it out of the repo.
+app.get('/js/map-config.js', (req, res) => {
+  res.type('application/javascript').set('Cache-Control', 'no-cache');
+  res.send('window.MAP_CONFIG = ' + JSON.stringify({ cartoKey: process.env.CARTO_API_KEY || '' }) + ';\n');
+});
+
 app.use(express.static(path.join(__dirname), { extensions: ['html'], maxAge: '5m' }));
 
 // ── Migrations ────────────────────────────────────────────────────────────────

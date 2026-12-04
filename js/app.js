@@ -7,9 +7,13 @@
 let isDarkTheme = true;
 let tileLayer = null;
 
+// Carto needs an API key (served by /js/map-config.js from the server's CARTO_API_KEY).
+const CARTO_KEY = (window.MAP_CONFIG && window.MAP_CONFIG.cartoKey) || '';
+const cartoKeyParam = CARTO_KEY ? '?key=' + encodeURIComponent(CARTO_KEY) : '';
+
 const BASEMAPS = {
     dark: {
-        url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
+        url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png' + cartoKeyParam,
         options: {
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
             subdomains: 'abcd',
