@@ -10,7 +10,7 @@
 # SpokaneMesh/meshwar-map); move `prod` to what should go live, then run this script on vps004.
 # vps004 keeps its Traefik labels/networks as local edits in docker-compose.yml, and the Carto key
 # in .env. Build there needs host networking: docker compose -f docker-compose.yml
-# -f docker-compose.buildnet.yml build app.
+# -f docker-compose.buildnet.yml build app (deploy.sh does this itself when the file exists).
 #
 # To restore from a backup:
 #   gunzip -c backups/wardrive_YYYYMMDD_HHMMSS.sql.gz \
@@ -93,13 +93,27 @@ echo "  Now at: $(git log -1 --format='%h %s' | cut -c1-58)"
 
 echo "→ Rebuilding and restarting app..."
 source /etc/environment
-docker compose -f "$COMPOSE_FILE" up -d --build app
+# Build separately from "up": on vps004 the Docker bridge can't reach NetBird DNS, so
+# npm install inside the build silently produced an image without node_modules and the
+# app crash-looped (Cannot find module 'dotenv', 2026-12-04). The buildnet override
+# gives the build host networking. The Dockerfile now also fails the build if the
+# packages are missing, so a bad image can't replace the running one.
+BUILD_FILES=(-f "$COMPOSE_FILE")
+[ -f "$SCRIPT_DIR/docker-compose.buildnet.yml" ] && BUILD_FILES+=(-f "$SCRIPT_DIR/docker-compose.buildnet.yml")
+docker compose "${BUILD_FILES[@]}" build app
+docker compose -f "$COMPOSE_FILE" up -d app
 
 # ── 6. Confirm startup ────────────────────────────────────────────────────────
 
 echo "→ Waiting for app to start..."
-sleep 4
+sleep 6
 docker compose -f "$COMPOSE_FILE" logs --tail=25 app
+FAILED=0
+state=$(docker compose -f "$COMPOSE_FILE" ps app --format '{{.State}}' 2>/dev/null || true)
+if [ "$state" != "running" ]; then
+  echo "✗ app container is '$state', not running."
+  FAILED=1
+fi
 
 # ── 7. Verify ─────────────────────────────────────────────────────────────────
 
@@ -112,13 +126,22 @@ if [ "${SKIP_VERIFY:-0}" != "1" ]; then
   for path in /api/app-config / /api/samples; do
     code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "${PUBLIC_URL}${path}" || echo 000)
     printf "  %-16s HTTP %s\n" "$path" "$code"
+    [ "$code" = "200" ] || FAILED=1
   done
   echo "  (000 = unreachable — check Traefik; 5xx = app up but erroring)"
+fi
+
+ROLLBACK_CMD="git -C $SCRIPT_DIR reset --hard $ROLLBACK_TO && docker compose ${BUILD_FILES[*]} build app && docker compose -f $COMPOSE_FILE up -d app"
+if [ "$FAILED" = "1" ]; then
+  echo ""
+  echo "✗ Deploy FAILED verification. The site may be down."
+  echo "  Backup:   $BACKUP_FILE"
+  echo "  Rollback: $ROLLBACK_CMD"
+  exit 1
 fi
 
 echo ""
 echo "✓ Deploy complete."
 echo "  Backup:   $BACKUP_FILE"
-echo "  Rollback: git -C $SCRIPT_DIR reset --hard $ROLLBACK_TO && \\"
-echo "            docker compose -f $COMPOSE_FILE up -d --build app"
+echo "  Rollback: $ROLLBACK_CMD"
 echo ""

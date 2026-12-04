@@ -1,0 +1,7 @@
+# Build-only override (vps004, 2026-12-01): the Docker bridge cannot reach NetBird DNS,
+# so npm install got empty packages. Host network for RUN steps only. Not used by "up".
+# deploy.sh adds this file to the build step automatically when it exists.
+services:
+  app:
+    build:
+      network: host
