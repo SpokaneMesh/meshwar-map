@@ -4,8 +4,13 @@
 # Usage (production is root-owned, so this needs sudo):
 #   sudo bash /opt/docker/meshwar-map/deploy.sh
 #
-# Production runs on the Vultr VPS (149.28.13.131 / NetBird 100.69.69.100),
-# from /opt/docker/meshwar-map, on branch `perf/load-time` — not main.
+# Production runs on vps004 (153.75.231.52 / NetBird 100.69.69.104) since 2026-12-04, from
+# /opt/docker/meshwar-map, on branch `prod` pulled from Forgejo (inwmesh/wardrive, read-only key,
+# ssh alias forgejo-wardrive). Develop on lab003, push to Forgejo (it mirrors to GitHub
+# SpokaneMesh/meshwar-map); move `prod` to what should go live, then run this script on vps004.
+# vps004 keeps its Traefik labels/networks as local edits in docker-compose.yml, and the Carto key
+# in .env. Build there needs host networking: docker compose -f docker-compose.yml
+# -f docker-compose.buildnet.yml build app.
 #
 # To restore from a backup:
 #   gunzip -c backups/wardrive_YYYYMMDD_HHMMSS.sql.gz \
