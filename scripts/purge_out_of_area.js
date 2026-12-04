@@ -1,10 +1,10 @@
 'use strict';
 
 // Purge coverage cells beyond a radius (miles) from a center point.
-// Defaults to 250 miles from Spokane, WA.
+// Defaults to AREA_RADIUS (200 miles) from Spokane, WA, the same limit uploads use.
 //
 // Usage:
-//   node scripts/purge_out_of_area.js [--dry-run] [--miles 250]
+//   node scripts/purge_out_of_area.js [--dry-run] [--miles 200]
 
 const ngeohash = require('ngeohash');
 const db = require('../lib/db');
@@ -14,7 +14,7 @@ const CENTER = { lat: 47.6588, lon: -117.4260 }; // Spokane, WA
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes('--dry-run');
 const milesIdx = args.indexOf('--miles');
-const MAX_MILES = milesIdx !== -1 ? parseFloat(args[milesIdx + 1]) : 250;
+const MAX_MILES = milesIdx !== -1 ? parseFloat(args[milesIdx + 1]) : 200;
 
 function haversine(lat1, lon1, lat2, lon2) {
   const R = 3958.8;

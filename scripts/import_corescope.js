@@ -12,6 +12,7 @@
 //   DATABASE_URL, CORESCOPE_URL, CORESCOPE_API_KEY
 
 const ngeohash = require('ngeohash');
+const { isWithinArea } = require('../lib/aggregation');
 const pg = require('../lib/db');
 
 // CoreScope internal IP on shared Docker network: 172.18.0.8:3000
@@ -90,7 +91,7 @@ async function main() {
   // Translate to coverage cells
   const coverage = {};
   for (const { lat, lon, ts, observers } of byHash.values()) {
-    if (!lat || !lon) continue;
+    if (!lat || !lon || !isWithinArea(lat, lon)) continue;
     const geohash = ngeohash.encode(lat, lon, 7);
     const timestamp = new Date(ts).toISOString();
     const bestSnr = observers.length > 0 ? Math.max(...observers.map(o => o.snr ?? -999)) : -999;
