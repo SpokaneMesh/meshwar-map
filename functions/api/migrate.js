@@ -3,7 +3,7 @@
 // Usage: POST /api/migrate with Authorization: Bearer <ADMIN_TOKEN>
 
 const SHARD_PREFIX_LEN = 3;
-const EXPIRY_DAYS = 90;
+const EXPIRY_DAYS = 365;
 
 function ageInDays(timestamp) {
   return Math.floor((new Date() - new Date(timestamp)) / (1000 * 60 * 60 * 24));

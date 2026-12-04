@@ -214,7 +214,7 @@ let cachedShardVersions = {};   // { prefix: version } - tracks fetched shard ve
 let shardLoadPending = false;   // Prevents concurrent shard loads
 
 // Expiry: cells older than this are not rendered
-const EXPIRY_DAYS = 90;
+const EXPIRY_DAYS = 365;
 
 // ---------------------
 // Utility functions
@@ -301,7 +301,7 @@ function renderVisibleCoverage() {
             if (cellDate > timelapseDate) return;
         }
 
-        // Expiry filter: hide cells older than 90 days
+        // Expiry filter: hide cells older than EXPIRY_DAYS (1 year)
         if (ageInDays(cell.lastUpdate) > EXPIRY_DAYS) return;
 
         // My Data filter — use precision-appropriate set
@@ -415,7 +415,7 @@ function aggregateAtPrecision(coverage, targetPrecision) {
     const aggregated = {};
 
     Object.entries(coverage).forEach(([hash, cell]) => {
-        // Expiry filter: skip cells older than 90 days
+        // Expiry filter: skip cells older than EXPIRY_DAYS (1 year)
         if (ageInDays(cell.lastUpdate) > EXPIRY_DAYS) return;
 
         // Time-lapse filter for aggregation

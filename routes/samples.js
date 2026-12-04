@@ -8,7 +8,7 @@ const { internalError } = require('../lib/auth');
 const { shardPrefix, decayFactor, computeSampleId, aggregateSamples } = require('../lib/aggregation');
 const { createRateLimiter } = require('../lib/rateLimit');
 
-const EXPIRY_DAYS = 90;
+const EXPIRY_DAYS = 365;
 const CACHE_TTL = 120;
 const DEDUP_TTL = 60 * 60 * 24 * 90;
 

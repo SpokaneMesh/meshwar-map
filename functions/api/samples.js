@@ -7,7 +7,7 @@
 const SHARD_PREFIX_LEN = 3;
 
 // Cells older than this are pruned from storage entirely
-const EXPIRY_DAYS = 90;
+const EXPIRY_DAYS = 365;
 
 function shardPrefix(hash) {
   return hash.substring(0, SHARD_PREFIX_LEN);
